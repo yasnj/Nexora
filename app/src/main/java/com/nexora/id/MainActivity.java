@@ -272,7 +272,11 @@ public class MainActivity extends Activity {
                 reader.close();
                 return result.toString();
             } catch (Exception e) {
-                return "{\"ok\":false,\"message\":\"Network error: " + e.getClass().getSimpleName() + "\"}";
+                String detail = e.getClass().getSimpleName() + ": " + String.valueOf(e.getMessage());
+                Throwable cause = e.getCause();
+                if (cause != null) detail += " | Cause: " + cause.getClass().getSimpleName() + ": " + String.valueOf(cause.getMessage());
+                detail = detail.replace("\\", "/").replace("\"", "'").replace("\n", " ");
+                return "{\"ok\":false,\"message\":\"Network error: " + detail + "\"}";
             } finally {
                 if (connection != null) connection.disconnect();
             }
