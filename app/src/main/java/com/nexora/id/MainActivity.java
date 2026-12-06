@@ -221,16 +221,21 @@ public class MainActivity extends Activity {
 
     // Install an independent TLS 1.2-capable provider without disabling certificate checks.
     private void configureLegacyTls(HttpsURLConnection connection) throws Exception {
-        if (Security.getProvider("BC") == null)
-            Security.addProvider(new BouncyCastleProvider());
-        if (Security.getProvider("BCJSSE") == null)
-            Security.addProvider(new BouncyCastleJsseProvider());
-        TrustManagerFactory tmf = TrustManagerFactory.getInstance(
-            TrustManagerFactory.getDefaultAlgorithm());
-        tmf.init((java.security.KeyStore) null);
-        SSLContext context = SSLContext.getInstance("TLS", "BCJSSE");
-        context.init(null, tmf.getTrustManagers(), new java.security.SecureRandom());
-        connection.setSSLSocketFactory(context.getSocketFactory());
+        try {
+            if (Security.getProvider("BC") == null)
+                Security.addProvider(new BouncyCastleProvider());
+            if (Security.getProvider("BCJSSE") == null)
+                Security.addProvider(new BouncyCastleJsseProvider());
+            TrustManagerFactory tmf = TrustManagerFactory.getInstance(
+                TrustManagerFactory.getDefaultAlgorithm());
+            tmf.init((java.security.KeyStore) null);
+            SSLContext context = SSLContext.getInstance("TLS", "BCJSSE");
+            context.init(null, tmf.getTrustManagers(), new java.security.SecureRandom());
+            connection.setSSLSocketFactory(context.getSocketFactory());
+        } catch (Throwable providerError) {
+            // Keep the app alive if the optional provider is incompatible with this Android release.
+            // The platform TLS stack remains the secure fallback.
+        }
     }
 
     private class ApiTask extends AsyncTask<Void, Void, String> {
@@ -286,7 +291,7 @@ public class MainActivity extends Activity {
                 while ((line = reader.readLine()) != null) result.append(line);
                 reader.close();
                 return result.toString();
-            } catch (Exception e) {
+            } catch (Throwable e) {
                 String detail = e.getClass().getSimpleName() + ": " + String.valueOf(e.getMessage());
                 Throwable cause = e.getCause();
                 if (cause != null) detail += " | Cause: " + cause.getClass().getSimpleName() + ": " + String.valueOf(cause.getMessage());
