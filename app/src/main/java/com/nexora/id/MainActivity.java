@@ -19,6 +19,12 @@ import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.security.Security;
+import javax.net.ssl.HttpsURLConnection;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.TrustManagerFactory;
+import org.bouncycastle.jce.provider.BouncyCastleProvider;
+import org.bouncycastle.jsse.provider.BouncyCastleJsseProvider;
 
 public class MainActivity extends Activity {
     private static final String API = "https://nexorano.xo.je/api/";
@@ -41,7 +47,6 @@ public class MainActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(22, 24, 22, 18);
         root.setBackgroundColor(0xfff4f4f4);
-
         TextView brand = new TextView(this);
         brand.setText("NEXORA ID");
         brand.setTextColor(0xff558b2f);
@@ -49,13 +54,11 @@ public class MainActivity extends Activity {
         brand.setGravity(Gravity.CENTER);
         brand.setPadding(0, 8, 0, 22);
         root.addView(brand, new LinearLayout.LayoutParams(-1, -2));
-
         TextView title = new TextView(this);
         title.setText(heading);
         title.setTextColor(0xff222222);
         title.setTextSize(22);
         root.addView(title, new LinearLayout.LayoutParams(-1, -2));
-
         TextView subtitle = new TextView(this);
         subtitle.setText(detail);
         subtitle.setTextColor(0xff555555);
@@ -118,7 +121,6 @@ public class MainActivity extends Activity {
         progress.setMax(6);
         progress.setProgress(step + 1);
         root.addView(progress, new LinearLayout.LayoutParams(-1, 8));
-
         if (step == 0) {
             firstName = field("First name", 1);
             lastName = field("Last name", 1);
@@ -145,7 +147,6 @@ public class MainActivity extends Activity {
             text("Email: " + safe(savedEmail));
             text("Profile picture: Default avatar");
         }
-
         LinearLayout buttons = new LinearLayout(this);
         buttons.setOrientation(LinearLayout.HORIZONTAL);
         buttons.setGravity(Gravity.CENTER_VERTICAL);
@@ -182,7 +183,8 @@ public class MainActivity extends Activity {
             if (savedPassword.length() < 10) { alert("Password must contain at least 10 characters."); return; }
             if (!savedPassword.equals(confirmPassword.getText().toString())) { alert("Passwords do not match."); return; }
         }
-        if (step < 5) { step++; showStep(); } else {
+        if (step < 5) { step++; showStep(); }
+        else {
             nextButton.setEnabled(false);
             new ApiTask("register", null, null).execute();
         }
@@ -209,14 +211,26 @@ public class MainActivity extends Activity {
         text("@" + user.optString("username", ""));
         text(user.optString("email", ""));
         root.addView(button("Sign out", new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                new ApiTask("logout", null, null).execute();
-            }
+            @Override public void onClick(View v) { new ApiTask("logout", null, null).execute(); }
         }));
     }
 
     private void alert(String message) {
         new AlertDialog.Builder(this).setTitle("Nexora ID").setMessage(message).setPositiveButton("OK", null).show();
+    }
+
+    // Install an independent TLS 1.2-capable provider without disabling certificate checks.
+    private void configureLegacyTls(HttpsURLConnection connection) throws Exception {
+        if (Security.getProvider("BC") == null)
+            Security.addProvider(new BouncyCastleProvider());
+        if (Security.getProvider("BCJSSE") == null)
+            Security.addProvider(new BouncyCastleJsseProvider());
+        TrustManagerFactory tmf = TrustManagerFactory.getInstance(
+            TrustManagerFactory.getDefaultAlgorithm());
+        tmf.init((java.security.KeyStore) null);
+        SSLContext context = SSLContext.getInstance("TLS", "BCJSSE");
+        context.init(null, tmf.getTrustManagers(), new java.security.SecureRandom());
+        connection.setSSLSocketFactory(context.getSocketFactory());
     }
 
     private class ApiTask extends AsyncTask<Void, Void, String> {
@@ -232,6 +246,8 @@ public class MainActivity extends Activity {
                     action.equals("profile") ? "profile.php" : "logout.php";
                 URL url = new URL(API + endpoint);
                 connection = (HttpURLConnection) url.openConnection();
+                if (connection instanceof HttpsURLConnection)
+                    configureLegacyTls((HttpsURLConnection) connection);
                 connection.setRequestMethod(action.equals("profile") ? "GET" : "POST");
                 connection.setConnectTimeout(20000);
                 connection.setReadTimeout(20000);
@@ -242,7 +258,6 @@ public class MainActivity extends Activity {
                 String token = getPreferences(0).getString("token", null);
                 if (token != null && (action.equals("profile") || action.equals("logout")))
                     connection.setRequestProperty("Authorization", "Bearer " + token);
-
                 if (action.equals("register") || action.equals("login")) {
                     JSONObject body = new JSONObject();
                     if (action.equals("register")) {
@@ -307,16 +322,15 @@ public class MainActivity extends Activity {
                 } else {
                     String message = json.optString("message", "Request failed. Please try again.");
                     alert(message);
-                    if (action.equals("register")) {
-                        nextButton.setEnabled(true);
-                    } else if (action.equals("profile")) {
+                    if (action.equals("register") && nextButton != null) nextButton.setEnabled(true);
+                    else if (action.equals("profile")) {
                         getPreferences(0).edit().remove("token").commit();
                         showWelcome();
                     }
                 }
             } catch (Exception e) {
                 alert("Could not read the server response. HTTP " + status);
-                if (action.equals("register")) nextButton.setEnabled(true);
+                if (action.equals("register") && nextButton != null) nextButton.setEnabled(true);
                 if (action.equals("profile")) showWelcome();
             }
         }
