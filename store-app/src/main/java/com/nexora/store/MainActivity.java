@@ -25,6 +25,12 @@ import org.json.*;
 import java.io.*;
 import java.net.*;
 import java.util.ArrayList;
+import java.security.Security;
+import javax.net.ssl.HttpsURLConnection;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.TrustManagerFactory;
+import org.bouncycastle.jce.provider.BouncyCastleProvider;
+import org.bouncycastle.jsse.provider.BouncyCastleJsseProvider;
 
 public class MainActivity extends Activity {
     private static final String API = "https://nexorano.xo.je/api/";
@@ -207,6 +213,18 @@ public class MainActivity extends Activity {
     }
 
 
+    private void configureLegacyTls(HttpsURLConnection connection) {
+        try {
+            if (Security.getProvider("BC") == null) Security.addProvider(new BouncyCastleProvider());
+            if (Security.getProvider("BCJSSE") == null) Security.addProvider(new BouncyCastleJsseProvider());
+            TrustManagerFactory tmf=TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+            tmf.init((java.security.KeyStore)null);
+            SSLContext context=SSLContext.getInstance("TLS","BCJSSE");
+            context.init(null,tmf.getTrustManagers(),new java.security.SecureRandom());
+            connection.setSSLSocketFactory(context.getSocketFactory());
+        } catch(Throwable ignored) { /* retain the platform's verified TLS implementation as fallback */ }
+    }
+
     private String mediaUrl(String path) {
         if(path.startsWith("http://") || path.startsWith("https://")) return path;
         if(path.startsWith("/")) return "https://nexorano.xo.je"+path;
@@ -219,7 +237,7 @@ public class MainActivity extends Activity {
         new AsyncTask<String,Void,Bitmap>() {
             @Override protected Bitmap doInBackground(String... values) {
                 InputStream in=null; HttpURLConnection c=null;
-                try { c=(HttpURLConnection)new URL(mediaUrl(values[0])).openConnection(); c.setConnectTimeout(12000); c.setReadTimeout(15000); c.setRequestProperty("Accept","image/*"); if(c.getResponseCode()!=200)return null; in=c.getInputStream(); return BitmapFactory.decodeStream(in); }
+                try { c=(HttpURLConnection)new URL(mediaUrl(values[0])).openConnection(); if(c instanceof HttpsURLConnection) configureLegacyTls((HttpsURLConnection)c); c.setConnectTimeout(12000); c.setReadTimeout(15000); c.setRequestProperty("Accept","image/*"); if(c.getResponseCode()!=200)return null; in=c.getInputStream(); return BitmapFactory.decodeStream(in); }
                 catch(Exception e){return null;}
                 finally {try{if(in!=null)in.close();}catch(Exception e){} if(c!=null)c.disconnect();}
             }
@@ -314,7 +332,7 @@ public class MainActivity extends Activity {
             try {
                 String id=app.optString("id","");
                 String url=API+"download.php?id="+encode(id);
-                c=(HttpURLConnection)new URL(url).openConnection(); c.setConnectTimeout(25000); c.setReadTimeout(60000);
+                c=(HttpURLConnection)new URL(url).openConnection(); if(c instanceof HttpsURLConnection) configureLegacyTls((HttpsURLConnection)c); c.setConnectTimeout(25000); c.setReadTimeout(60000);
                 c.setRequestProperty("Accept","application/vnd.android.package-archive, application/octet-stream"); c.setRequestProperty("X-Nexora-Client","android-store");
                 int code=c.getResponseCode();
                 if(code<200||code>=300) { error="سرور فایل نصب را ارائه نکرد (HTTP "+code+"). مسیر دانلود API باید روی سایت فعال شود."; return null; }
@@ -366,7 +384,7 @@ public class MainActivity extends Activity {
                 if("categories".equals(action)) url+="?action=categories";
                 else if(action.startsWith("detail?")) url+="?action=detail&id="+action.substring(action.indexOf("id=")+3);
                 else if(action.startsWith("list?")) url+="?"+action.substring(5);
-                c=(HttpURLConnection)new URL(url).openConnection(); c.setConnectTimeout(20000); c.setReadTimeout(25000);
+                c=(HttpURLConnection)new URL(url).openConnection(); if(c instanceof HttpsURLConnection) configureLegacyTls((HttpsURLConnection)c); c.setConnectTimeout(20000); c.setReadTimeout(25000);
                 c.setRequestProperty("Accept","application/json"); status=c.getResponseCode();
                 InputStream stream=status>=200&&status<300?c.getInputStream():c.getErrorStream();
                 if(stream==null)return "{}";
