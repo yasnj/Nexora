@@ -68,7 +68,7 @@ public class MainActivity extends Activity {
     }
     private Button button(String value,View.OnClickListener listener) {
         Button b=new Button(this); b.setText(value); b.setTextSize(13); b.setTextColor(Color.WHITE);
-        b.setAllCaps(false); b.setPadding(8,2,8,2); b.setBackgroundDrawable(bg(GREEN,6)); b.setOnClickListener(listener); return b;
+        b.setPadding(8,2,8,2); b.setBackgroundDrawable(bg(GREEN,6)); b.setOnClickListener(listener); return b;
     }
     private LinearLayout vertical() { LinearLayout l=new LinearLayout(this); l.setOrientation(LinearLayout.VERTICAL); return l; }
     private LinearLayout horizontal() { LinearLayout l=new LinearLayout(this); l.setOrientation(LinearLayout.HORIZONTAL); l.setGravity(Gravity.CENTER_VERTICAL); return l; }
@@ -90,7 +90,7 @@ public class MainActivity extends Activity {
         header.addView(search); header.addView(cats); header.addView(downloads);
         search.setOnClickListener(v->toggleSearch());
         cats.setOnClickListener(v->showCategories());
-        downloads.setOnClickListener(v->showDownloads());
+        downloads.setOnClickListener(v->{downloadCatalogLoaded=false;showDownloads();});
         root.addView(header);
         if(searchVisible) {
             LinearLayout sr=horizontal(); sr.setPadding(10,8,10,8); sr.setBackgroundColor(Color.WHITE);
@@ -110,7 +110,7 @@ public class MainActivity extends Activity {
         content=vertical(); root.addView(content);
         scroll.addView(root); setContentView(scroll);
     }
-    private boolean searchVisible=false;
+    private boolean searchVisible=false, downloadCatalogLoaded=false;
     private void toggleSearch() {
         searchVisible=!searchVisible;
         buildCurrentPage();
@@ -235,7 +235,7 @@ public class MainActivity extends Activity {
             LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(-2,42);mp.leftMargin=8;buttons.addView(remove,mp);
             row.addView(buttons);
         }
-        if(apps.length()==0)new ApiTask("list","").execute();
+        if(!downloadCatalogLoaded)new ApiTask("list","").execute();
     }
     private ArrayList<JSONObject> readDownloads() {
         ArrayList<JSONObject> out=new ArrayList<>();String raw=prefs.getString("downloads","[]");
