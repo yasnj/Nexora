@@ -333,7 +333,7 @@ public class MainActivity extends Activity {
                 if(stream==null)return "{}";
                 BufferedReader r=new BufferedReader(new InputStreamReader(stream,"UTF-8")); StringBuilder b=new StringBuilder(); String line;
                 while((line=r.readLine())!=null)b.append(line); r.close(); return b.toString();
-            } catch(Exception e){return "{"ok":false,"message":"اتصال به سرور برقرار نشد: "+e.getMessage()+""}";}
+            } catch(Exception e){return "{}";}
             finally{if(c!=null)c.disconnect();}
         }
         @Override protected void onPostExecute(String result) {
@@ -341,7 +341,7 @@ public class MainActivity extends Activity {
                 JSONObject json=new JSONObject(result);
                 if("categories".equals(action)) {
                     categories=extractArray(json,"categories");
-                    if(page!=null && list!=null) { /* categories are rendered on next home refresh */ }
+                    if(page!=null && list!=null) { showHome(); renderApps(); }
                     return;
                 }
                 if(action.startsWith("detail?")) {
