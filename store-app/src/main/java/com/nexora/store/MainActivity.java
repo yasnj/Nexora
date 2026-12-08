@@ -1,276 +1,364 @@
 package com.nexora.store;
 
+import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.ProgressDialog;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
 import android.os.AsyncTask;
+import android.os.Build;
 import android.os.Bundle;
-import android.text.InputType;
+import android.os.Environment;
 import android.view.Gravity;
 import android.view.View;
-import android.widget.Button;
-import android.widget.EditText;
-import android.widget.LinearLayout;
-import android.widget.ScrollView;
-import android.widget.TextView;
-import org.json.JSONObject;
-import java.io.BufferedReader;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.io.OutputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
+import android.view.inputmethod.InputMethodManager;
+import android.content.Context;
+import android.widget.*;
+import org.json.*;
+import java.io.*;
+import java.net.*;
+import java.util.ArrayList;
 
 public class MainActivity extends Activity {
     private static final String API = "https://nexorano.xo.je/api/";
-    private static final String PREFS = "nexora_store_session";
-    private LinearLayout root;
-    private EditText emailField;
-    private EditText passwordField;
-    private Button signInButton;
+    private static final int GREEN = 0xff689f38, DARK = 0xff33691e, BG = 0xfff4f6f4, INK = 0xff263238;
+    private LinearLayout page, list;
+    private EditText searchBox;
+    private JSONArray apps = new JSONArray(), categories = new JSONArray();
+    private String currentCategory = "";
+    private JSONObject selected;
+    private ProgressDialog progress;
+    private String pendingDownloadId;
 
-    @Override public void onCreate(Bundle state) {
-        super.onCreate(state);
-        String token = getSharedPreferences(PREFS, MODE_PRIVATE).getString("token", null);
-        if (token != null && token.length() > 0) new ApiTask("profile", null, null).execute();
-        else showLogin();
+    @Override public void onCreate(Bundle b) {
+        super.onCreate(b);
+        showHome();
+        loadCategories();
+        loadApps("");
     }
 
-    private void base(String title, String subtitle) {
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(true);
-        root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(24, 28, 24, 22);
-        root.setBackgroundColor(0xfff4f4f4);
-        scroll.addView(root);
-
-        TextView brand = new TextView(this);
-        brand.setText("NEXORA");
-        brand.setTextColor(0xff1976d2);
-        brand.setTextSize(25);
-        brand.setGravity(Gravity.CENTER);
-        brand.setPadding(0, 8, 0, 5);
-        root.addView(brand, new LinearLayout.LayoutParams(-1, -2));
-
-        TextView product = new TextView(this);
-        product.setText("STORE");
-        product.setTextColor(0xff666666);
-        product.setTextSize(12);
-        product.setGravity(Gravity.CENTER);
-        product.setPadding(0, 0, 0, 28);
-        root.addView(product, new LinearLayout.LayoutParams(-1, -2));
-
-        TextView heading = new TextView(this);
-        heading.setText(title);
-        heading.setTextColor(0xff222222);
-        heading.setTextSize(22);
-        root.addView(heading, new LinearLayout.LayoutParams(-1, -2));
-
-        TextView detail = new TextView(this);
-        detail.setText(subtitle);
-        detail.setTextColor(0xff666666);
-        detail.setTextSize(14);
-        detail.setPadding(0, 8, 0, 20);
-        root.addView(detail, new LinearLayout.LayoutParams(-1, -2));
-        setContentView(scroll);
+    private GradientDrawable shape(int color, int radius) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(color); d.setCornerRadius(radius);
+        return d;
     }
 
-    private TextView text(String value, int size, int color) {
-        TextView view = new TextView(this);
-        view.setText(value);
-        view.setTextSize(size);
-        view.setTextColor(color);
-        view.setPadding(0, 9, 0, 7);
-        root.addView(view, new LinearLayout.LayoutParams(-1, -2));
-        return view;
+    private TextView label(String value, int size, int color, boolean bold) {
+        TextView t = new TextView(this);
+        t.setText(value); t.setTextSize(size); t.setTextColor(color);
+        t.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        if (bold) t.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        t.setPadding(10, 7, 10, 7);
+        return t;
     }
 
-    private EditText field(String hint, int inputType) {
-        EditText edit = new EditText(this);
-        edit.setSingleLine(true);
-        edit.setHint(hint);
-        edit.setTextSize(16);
-        edit.setInputType(inputType);
-        root.addView(edit, new LinearLayout.LayoutParams(-1, -2));
-        return edit;
-    }
-
-    private Button button(String label, View.OnClickListener listener) {
-        Button b = new Button(this);
-        b.setText(label);
-        b.setOnClickListener(listener);
+    private Button makeButton(String value, View.OnClickListener click) {
+        Button b = new Button(this); b.setText(value); b.setTextColor(Color.WHITE);
+        b.setTextSize(14); b.setAllCaps(false); b.setBackgroundDrawable(shape(GREEN, 8));
+        b.setPadding(14, 5, 14, 5); b.setOnClickListener(click);
         return b;
     }
 
-    private void showLogin() {
-        base("Sign in", "Sign in with your Nexora ID to continue.");
-        text("Email", 14, 0xff333333);
-        emailField = field("Email address", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
-        text("Password", 14, 0xff333333);
-        passwordField = field("Password", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-
-        signInButton = button("Sign in", new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                String email = emailField.getText().toString().trim();
-                String password = passwordField.getText().toString();
-                if (email.length() == 0 || password.length() == 0) {
-                    alert("Enter your email and password.");
-                    return;
-                }
-                signInButton.setEnabled(false);
-                new ApiTask("login", email, password).execute();
-            }
-        });
-        root.addView(signInButton, new LinearLayout.LayoutParams(-1, -2));
-
-        TextView forgot = text("Forgot password?", 14, 0xff1976d2);
-        forgot.setGravity(Gravity.RIGHT);
-        forgot.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { showForgotPassword(); }
-        });
+    private LinearLayout vertical() {
+        LinearLayout l = new LinearLayout(this); l.setOrientation(LinearLayout.VERTICAL); return l;
     }
 
-    private void showForgotPassword() {
-        base("Forgot password?", "Enter the email address linked to your Nexora ID.");
-        final EditText resetEmail = field("Email address", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
-        root.addView(button("Send recovery link", new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                String email = resetEmail.getText().toString().trim();
-                if (email.length() == 0 || !android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
-                    alert("Enter a valid email address.");
-                    return;
-                }
-                new ApiTask("forgot", email, null).execute();
-            }
-        }), new LinearLayout.LayoutParams(-1, -2));
-        root.addView(button("Back to sign in", new View.OnClickListener() {
-            @Override public void onClick(View v) { showLogin(); }
-        }), new LinearLayout.LayoutParams(-1, -2));
+    private LinearLayout horizontal() {
+        LinearLayout l = new LinearLayout(this); l.setOrientation(LinearLayout.HORIZONTAL);
+        l.setGravity(Gravity.CENTER_VERTICAL); return l;
     }
 
-    private void showStoreHome(JSONObject user) {
-        String display = user.optString("first_name", "");
-        base("Welcome to Nexora Store", display.length() == 0 ? "You are signed in to Nexora ID." : "Hello, " + display + ".");
-        text("Your account", 16, 0xff222222);
-        text("@" + user.optString("username", ""), 14, 0xff666666);
-        text(user.optString("email", ""), 14, 0xff666666);
-        text("Your app catalog will appear here.", 14, 0xff666666);
-        root.addView(button("Sign out", new View.OnClickListener() {
-            @Override public void onClick(View v) { new ApiTask("logout", null, null).execute(); }
-        }), new LinearLayout.LayoutParams(-1, -2));
-    }
-
-    private void alert(String message) {
-        new AlertDialog.Builder(this).setTitle("Nexora Store").setMessage(message).setPositiveButton("OK", null).show();
-    }
-
-    private class ApiTask extends AsyncTask<Void, Void, String> {
-        private String action;
-        private String email;
-        private String password;
-        private int status = 0;
-
-        ApiTask(String action, String email, String password) {
-            this.action = action;
-            this.email = email;
-            this.password = password;
+    private void shell(String title, boolean home) {
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        page = vertical(); page.setBackgroundColor(BG);
+        LinearLayout header = horizontal(); header.setBackgroundColor(GREEN); header.setPadding(12, 12, 12, 12);
+        TextView brand = new TextView(this); brand.setText("NEXORA"); brand.setTextColor(Color.WHITE);
+        brand.setTextSize(22); brand.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        header.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView store = new TextView(this); store.setText("STORE"); store.setTextColor(0xffe8f5e9);
+        store.setTextSize(12); store.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        header.addView(store);
+        page.addView(header);
+        if (!home) {
+            TextView back = label("‹  بازگشت", 16, DARK, true);
+            back.setGravity(Gravity.RIGHT); back.setBackgroundColor(Color.WHITE);
+            back.setOnClickListener(new View.OnClickListener(){ public void onClick(View v){ showHome(); }});
+            page.addView(back);
         }
+        if (title != null && title.length() > 0) {
+            TextView heading = label(title, 19, INK, true);
+            heading.setPadding(16, 16, 16, 12); page.addView(heading);
+        }
+        scroll.addView(page);
+        setContentView(scroll);
+    }
 
-        @Override protected String doInBackground(Void... params) {
-            HttpURLConnection connection = null;
+    private void showHome() {
+        shell("", true);
+        LinearLayout searchRow = horizontal(); searchRow.setPadding(12, 12, 12, 8);
+        searchBox = new EditText(this); searchBox.setSingleLine(true); searchBox.setTextSize(15);
+        searchBox.setHint("جست‌وجوی برنامه‌ها و بازی‌ها");
+        searchBox.setBackgroundDrawable(shape(Color.WHITE, 8));
+        searchBox.setPadding(12, 8, 12, 8);
+        searchRow.addView(searchBox, new LinearLayout.LayoutParams(0, 48, 1));
+        Button go = makeButton("جست‌وجو", new View.OnClickListener(){ public void onClick(View v){
+            currentCategory = ""; hideKeyboard(); loadApps(searchBox.getText().toString().trim());
+        }});
+        LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(-2, 48); gp.leftMargin = 8; searchRow.addView(go, gp);
+        page.addView(searchRow);
+        TextView section = label("دسته‌بندی‌ها", 16, INK, true); page.addView(section);
+        HorizontalScrollView catsScroll = new HorizontalScrollView(this);
+        LinearLayout cats = horizontal(); cats.setPadding(8, 0, 8, 8); cats.setId(1001);
+        catsScroll.addView(cats); page.addView(catsScroll);
+        TextView all = chip("همه", "");
+        cats.addView(all);
+        for (int i=0;i<categories.length();i++) {
+            JSONObject c = categories.optJSONObject(i); if(c==null) continue;
+            final String id = c.optString("id", c.optString("slug", ""));
+            String name = c.optString("name", c.optString("title", ""));
+            if(name.length()>0) cats.addView(chip(name,id));
+        }
+        TextView featured = label("برنامه‌های منتشرشده", 18, INK, true);
+        featured.setPadding(16, 10, 16, 8); page.addView(featured);
+        list = vertical(); list.setPadding(10, 0, 10, 18); page.addView(list);
+        if (apps.length() == 0) showLoading();
+        else renderApps();
+    }
+
+    private TextView chip(String title, final String id) {
+        TextView t = label(title, 13, id.equals(currentCategory)?Color.WHITE:DARK, true);
+        t.setGravity(Gravity.CENTER); t.setPadding(16, 9, 16, 9);
+        t.setBackgroundDrawable(shape(id.equals(currentCategory)?GREEN:Color.WHITE, 22));
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2); p.setMargins(4,4,4,4); t.setLayoutParams(p);
+        t.setOnClickListener(new View.OnClickListener(){ public void onClick(View v){
+            currentCategory=id; loadApps("");
+        }});
+        return t;
+    }
+
+    private void showLoading() {
+        if (list == null) return;
+        list.removeAllViews();
+        TextView t = label("در حال دریافت فهرست برنامه‌ها…", 15, 0xff777777, false);
+        t.setGravity(Gravity.CENTER); list.addView(t);
+    }
+
+    private void loadCategories() { new RequestTask("categories", "").execute(); }
+    private void loadApps(String q) {
+        showLoading();
+        String query = "list";
+        try {
+            if (q != null && q.length()>0) query += "?q=" + URLEncoder.encode(q,"UTF-8");
+            else if (currentCategory.length()>0) query += "?category=" + URLEncoder.encode(currentCategory,"UTF-8");
+        } catch(Exception ignored) {}
+        new RequestTask(query, "").execute();
+    }
+
+    private JSONArray extractArray(JSONObject root, String... keys) {
+        JSONObject data = root.optJSONObject("data");
+        JSONArray a = null;
+        for (String k:keys) {
+            if (a==null) a=root.optJSONArray(k);
+            if (a==null && data!=null) a=data.optJSONArray(k);
+        }
+        if (a==null && data!=null && "apps".equals(keys[0])) a=data.optJSONArray("items");
+        return a==null?new JSONArray():a;
+    }
+
+    private void renderApps() {
+        if (list==null) return;
+        list.removeAllViews();
+        if (apps.length()==0) {
+            TextView empty=label("فعلاً برنامه‌ای برای نمایش وجود ندارد.",15,0xff777777,false);
+            empty.setGravity(Gravity.CENTER); empty.setPadding(12,35,12,35); list.addView(empty); return;
+        }
+        for(int i=0;i<apps.length();i++) {
+            final JSONObject app=apps.optJSONObject(i); if(app==null) continue;
+            LinearLayout card=horizontal(); card.setBackgroundDrawable(shape(Color.WHITE,10));
+            card.setPadding(8,8,8,8);
+            LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,-2); cp.setMargins(0,5,0,5);
+            list.addView(card,cp);
+            TextView icon=label(initial(app.optString("name","N")),24,Color.WHITE,true);
+            icon.setGravity(Gravity.CENTER); icon.setBackgroundDrawable(shape(GREEN,12));
+            card.addView(icon,new LinearLayout.LayoutParams(58,58));
+            LinearLayout info=vertical(); info.setPadding(10,0,5,0);
+            card.addView(info,new LinearLayout.LayoutParams(0,-2,1));
+            TextView name=label(app.optString("name","برنامه"),16,INK,true); info.addView(name);
+            String cat=app.optString("category_name","برنامه");
+            info.addView(label(cat+"  •  نسخه "+app.optString("version_name","-"),12,0xff777777,false));
+            info.addView(label(app.optString("description",""),12,0xff666666,false));
+            TextView open=label("مشاهده  ›",13,GREEN,true); open.setGravity(Gravity.CENTER);
+            card.addView(open,new LinearLayout.LayoutParams(-2,-1));
+            View.OnClickListener click=new View.OnClickListener(){public void onClick(View v){openDetail(app);}};
+            card.setOnClickListener(click); name.setOnClickListener(click); open.setOnClickListener(click); icon.setOnClickListener(click);
+        }
+    }
+
+    private String initial(String s) { return s==null||s.length()==0?"N":s.substring(0,1).toUpperCase(); }
+    private void hideKeyboard() {
+        try { ((InputMethodManager)getSystemService(Context.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(searchBox.getWindowToken(),0); } catch(Exception ignored){}
+    }
+
+    private void openDetail(JSONObject app) {
+        selected=app;
+        String id=app.optString("id","");
+        new RequestTask("detail?id="+encode(id), id).execute();
+        showDetail(app);
+    }
+
+    private void showDetail(JSONObject app) {
+        shell(app.optString("name","جزئیات برنامه"),false);
+        LinearLayout hero=horizontal(); hero.setPadding(16,4,16,12); page.addView(hero);
+        TextView icon=label(initial(app.optString("name","N")),32,Color.WHITE,true);
+        icon.setGravity(Gravity.CENTER); icon.setBackgroundDrawable(shape(GREEN,14));
+        hero.addView(icon,new LinearLayout.LayoutParams(82,82));
+        LinearLayout meta=vertical(); meta.setPadding(12,0,0,0); hero.addView(meta);
+        meta.addView(label(app.optString("name",""),19,INK,true));
+        meta.addView(label(app.optString("category_name",""),13,0xff777777,false));
+        meta.addView(label("نسخه "+app.optString("version_name","-"),13,0xff777777,false));
+        String size=app.optString("file_size","");
+        if(size.length()>0) meta.addView(label("حجم: "+size,12,0xff777777,false));
+        Button download=makeButton("دانلود و نصب",new View.OnClickListener(){public void onClick(View v){beginDownload(selected);}});
+        LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-1,50); bp.setMargins(16,4,16,14); page.addView(download,bp);
+        page.addView(label("درباره این برنامه",16,INK,true));
+        TextView desc=label(app.optString("description","توضیحی ثبت نشده است."),14,0xff555555,false);
+        desc.setPadding(16,6,16,18); page.addView(desc);
+        page.addView(label("حداقل نسخه اندروید: "+app.optString("min_android","نامشخص"),13,0xff777777,false));
+        JSONArray shots=app.optJSONArray("screenshots");
+        if(shots!=null && shots.length()>0) {
+            page.addView(label("تصاویر برنامه",16,INK,true));
+            for(int i=0;i<shots.length();i++) {
+                Object shot=shots.opt(i);
+                if(shot instanceof JSONObject) {
+                    JSONObject so=(JSONObject)shot;
+                    String path=so.optString("path",so.optString("url",""));
+                    if(path.length()>0) page.addView(label("تصویر "+(i+1)+": "+path,12,0xff777777,false));
+                } else page.addView(label("تصویر "+(i+1),12,0xff777777,false));
+            }
+        }
+    }
+
+    private String encode(String s) { try{return URLEncoder.encode(s,"UTF-8");}catch(Exception e){return s;} }
+
+    private void beginDownload(JSONObject app) {
+        if(app==null) return;
+        if(!Environment.MEDIA_MOUNTED.equals(Environment.getExternalStorageState())) { alert("حافظه ذخیره‌سازی در دسترس نیست."); return; }
+        if(Build.VERSION.SDK_INT>=23 && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE)!=PackageManager.PERMISSION_GRANTED) {
+            pendingDownloadId=app.optString("id","");
+            requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE},77); return;
+        }
+        new DownloadTask(app).execute();
+    }
+
+    @Override public void onRequestPermissionsResult(int requestCode,String[] permissions,int[] results) {
+        super.onRequestPermissionsResult(requestCode,permissions,results);
+        if(requestCode==77 && results.length>0 && results[0]==PackageManager.PERMISSION_GRANTED) {
+            if(selected!=null) new DownloadTask(selected).execute();
+        } else if(requestCode==77) alert("برای ذخیره فایل APK باید اجازه دسترسی به حافظه را بدهی.");
+    }
+
+    private class DownloadTask extends AsyncTask<Void,Integer,File> {
+        private JSONObject app; private String error="";
+        DownloadTask(JSONObject a){app=a;}
+        @Override protected void onPreExecute(){
+            progress=new ProgressDialog(MainActivity.this); progress.setTitle("دانلود برنامه");
+            progress.setMessage("در حال اتصال به سرور…"); progress.setProgressStyle(ProgressDialog.STYLE_HORIZONTAL);
+            progress.setIndeterminate(false); progress.setMax(100); progress.setCancelable(false); progress.show();
+        }
+        @Override protected File doInBackground(Void... v) {
+            HttpURLConnection c=null; InputStream in=null; FileOutputStream out=null;
             try {
-                String endpoint;
-                if ("login".equals(action)) endpoint = "login.php";
-                else if ("profile".equals(action)) endpoint = "profile.php";
-                else if ("logout".equals(action)) endpoint = "logout.php";
-                else endpoint = "password-reset-request.php";
-
-                URL url = new URL(API + endpoint);
-                connection = (HttpURLConnection) url.openConnection();
-                connection.setConnectTimeout(20000);
-                connection.setReadTimeout(20000);
-                connection.setRequestProperty("Accept", "application/json");
-
-                if ("profile".equals(action)) {
-                    connection.setRequestMethod("GET");
-                    String token = getSharedPreferences(PREFS, MODE_PRIVATE).getString("token", "");
-                    connection.setRequestProperty("Authorization", "Bearer " + token);
-                } else {
-                    connection.setRequestMethod("POST");
-                    connection.setDoOutput(true);
-                    connection.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
-                    JSONObject body = new JSONObject();
-                    if ("login".equals(action)) {
-                        body.put("email", email);
-                        body.put("password", password);
-                        body.put("app_name", "nexora_store");
-                    } else if ("forgot".equals(action)) {
-                        body.put("email", email);
-                        body.put("app_name", "nexora_id");
-                    } else {
-                        String token = getSharedPreferences(PREFS, MODE_PRIVATE).getString("token", "");
-                        connection.setRequestProperty("Authorization", "Bearer " + token);
-                    }
-                    if (!"logout".equals(action)) {
-                        OutputStream out = connection.getOutputStream();
-                        out.write(body.toString().getBytes("UTF-8"));
-                        out.close();
-                    }
+                String id=app.optString("id","");
+                String url=API+"store-download.php?id="+encode(id);
+                c=(HttpURLConnection)new URL(url).openConnection(); c.setConnectTimeout(25000); c.setReadTimeout(60000);
+                c.setRequestProperty("Accept","application/vnd.android.package-archive, application/octet-stream");
+                int code=c.getResponseCode();
+                if(code<200||code>=300) { error="سرور فایل نصب را ارائه نکرد (HTTP "+code+"). مسیر دانلود API باید روی سایت فعال شود."; return null; }
+                long total=c.getContentLength(); in=new BufferedInputStream(c.getInputStream());
+                File dir=new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),"NexoraStore");
+                if(!dir.exists()&&!dir.mkdirs()) {error="ساخت پوشه دانلود ممکن نشد.";return null;}
+                String safe=app.optString("name","app").replaceAll("[^A-Za-z0-9._-]","_");
+                File file=new File(dir,safe+"-"+id+".apk"); out=new FileOutputStream(file);
+                byte[] buffer=new byte[8192]; int n; long done=0;
+                while((n=in.read(buffer))!=-1) {
+                    out.write(buffer,0,n); done+=n;
+                    if(total>0) publishProgress((int)(done*100/total));
                 }
-
-                status = connection.getResponseCode();
-                InputStream stream = status >= 200 && status < 400 ? connection.getInputStream() : connection.getErrorStream();
-                if (stream == null) return "{\"ok\":false,\"message\":\"Empty server response\"}";
-                BufferedReader reader = new BufferedReader(new InputStreamReader(stream, "UTF-8"));
-                StringBuilder result = new StringBuilder();
-                String line;
-                while ((line = reader.readLine()) != null) result.append(line);
-                reader.close();
-                return result.toString();
-            } catch (Exception e) {
-                return "{\"ok\":false,\"message\":\"Network error. Check your connection and server TLS support.\"}";
-            } finally {
-                if (connection != null) connection.disconnect();
-            }
+                out.flush();
+                if(file.length()<1024) {file.delete();error="فایل دریافتی معتبر نیست.";return null;}
+                return file;
+            } catch(Exception e) {error="خطا در دانلود: "+e.getMessage();return null;}
+            finally {try{if(in!=null)in.close();}catch(Exception e){} try{if(out!=null)out.close();}catch(Exception e){} if(c!=null)c.disconnect();}
         }
+        @Override protected void onProgressUpdate(Integer... p){if(progress!=null)progress.setProgress(p[0]);}
+        @Override protected void onPostExecute(File file){
+            if(progress!=null)progress.dismiss();
+            if(file==null){alert(error.length()==0?"دانلود انجام نشد.":error);return;}
+            new AlertDialog.Builder(MainActivity.this).setTitle("دانلود کامل شد")
+                .setMessage("فایل آماده نصب است. برای نصب، تأیید اندروید را انجام بده.")
+                .setNegativeButton("بعداً",null).setPositiveButton("نصب", (d,w)->install(file)).show();
+        }
+    }
 
+    private void install(File file) {
+        try {
+            Intent i=new Intent(Intent.ACTION_VIEW);
+            i.setDataAndType(Uri.fromFile(file),"application/vnd.android.package-archive");
+            i.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+        } catch(Exception e) { alert("باز کردن نصب‌کننده اندروید ممکن نشد: "+e.getMessage()); }
+    }
+
+    private void alert(String s) { new AlertDialog.Builder(this).setTitle("Nexora Store").setMessage(s).setPositiveButton("باشه",null).show(); }
+
+    private class RequestTask extends AsyncTask<Void,Void,String> {
+        private String action, extra; private int status;
+        RequestTask(String a,String e){action=a;extra=e;}
+        @Override protected String doInBackground(Void...v) {
+            HttpURLConnection c=null;
+            try {
+                String url=API+"store-public.php";
+                if("categories".equals(action)) url+="?action=categories";
+                else if(action.startsWith("detail?")) url+="?action=detail&id="+action.substring(action.indexOf("id=")+3);
+                else if(action.startsWith("list?")) url+="?"+action.substring(5);
+                c=(HttpURLConnection)new URL(url).openConnection(); c.setConnectTimeout(20000); c.setReadTimeout(25000);
+                c.setRequestProperty("Accept","application/json"); status=c.getResponseCode();
+                InputStream stream=status>=200&&status<300?c.getInputStream():c.getErrorStream();
+                if(stream==null)return "{}";
+                BufferedReader r=new BufferedReader(new InputStreamReader(stream,"UTF-8")); StringBuilder b=new StringBuilder(); String line;
+                while((line=r.readLine())!=null)b.append(line); r.close(); return b.toString();
+            } catch(Exception e){return "{"ok":false,"message":"اتصال به سرور برقرار نشد: "+e.getMessage()+""}";}
+            finally{if(c!=null)c.disconnect();}
+        }
         @Override protected void onPostExecute(String result) {
             try {
-                JSONObject json = new JSONObject(result);
-                boolean ok = status >= 200 && status < 300 && json.optBoolean("ok");
-                if ("logout".equals(action)) {
-                    getSharedPreferences(PREFS, MODE_PRIVATE).edit().remove("token").commit();
-                    showLogin();
+                JSONObject json=new JSONObject(result);
+                if("categories".equals(action)) {
+                    categories=extractArray(json,"categories");
+                    if(page!=null && list!=null) { /* categories are rendered on next home refresh */ }
                     return;
                 }
-                if ("forgot".equals(action)) {
-                    if (ok) alert("If an account exists for this email, a recovery link will be sent.");
-                    else alert(json.optString("message", "Password recovery is not available yet."));
-                    showLogin();
+                if(action.startsWith("detail?")) {
+                    JSONObject data=json.optJSONObject("data");
+                    JSONObject detail=data==null?null:data.optJSONObject("app");
+                    if(detail==null && data!=null) detail=data;
+                    if(detail==null) detail=json.optJSONObject("app");
+                    if(detail!=null) {selected=detail;showDetail(detail);}
                     return;
                 }
-                if (ok) {
-                    JSONObject data = json.optJSONObject("data");
-                    if (data == null) data = new JSONObject();
-                    if ("login".equals(action)) {
-                        String token = data.optString("access_token", "");
-                        if (token.length() > 0) getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("token", token).commit();
-                    }
-                    JSONObject user = data.optJSONObject("user");
-                    if (user == null) user = new JSONObject();
-                    showStoreHome(user);
-                } else {
-                    alert(json.optString("message", "Sign in failed. Check your details."));
-                    if (signInButton != null) signInButton.setEnabled(true);
-                    if ("profile".equals(action)) {
-                        getSharedPreferences(PREFS, MODE_PRIVATE).edit().remove("token").commit();
-                        showLogin();
-                    }
+                apps=extractArray(json,"apps");
+                if(list!=null) renderApps();
+            } catch(Exception e) {
+                if(action.startsWith("list") && list!=null) {
+                    list.removeAllViews(); TextView t=label("پاسخ سرور قابل خواندن نیست. لطفاً دوباره تلاش کن.",14,0xff777777,false);
+                    t.setGravity(Gravity.CENTER); list.addView(t);
                 }
-            } catch (Exception e) {
-                alert("Could not read the server response (HTTP " + status + ").");
-                if (signInButton != null) signInButton.setEnabled(true);
-                if ("profile".equals(action)) showLogin();
             }
         }
     }
