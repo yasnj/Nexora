@@ -290,7 +290,7 @@ public class MainActivity extends Activity {
                 if(shot instanceof JSONObject) {
                     JSONObject so=(JSONObject)shot;
                     String path=so.optString("path",so.optString("url",so.optString("file","")));
-                    if(path.length()>0) { ImageView shot=new ImageView(this); shot.setScaleType(ImageView.ScaleType.CENTER_CROP); shot.setBackgroundDrawable(shape(0xffe0e0e0,8)); LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(250,150); sp.setMargins(10,6,10,12); page.addView(shot,sp); loadImage(path,shot,null); }
+                    if(path.length()>0) { ImageView shotImage=new ImageView(this); shotImage.setScaleType(ImageView.ScaleType.CENTER_CROP); shotImage.setBackgroundDrawable(shape(0xffe0e0e0,8)); LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(250,150); sp.setMargins(10,6,10,12); page.addView(shotImage,sp); loadImage(path,shotImage,null); }
                 } else if(shot instanceof String) { String path=(String)shot; if(path.length()>0) { ImageView shotView=new ImageView(this); shotView.setScaleType(ImageView.ScaleType.CENTER_CROP); shotView.setBackgroundDrawable(shape(0xffe0e0e0,8)); LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(250,150); sp.setMargins(10,6,10,12); page.addView(shotView,sp); loadImage(path,shotView,null); } }
             }
         }
