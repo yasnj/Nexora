@@ -262,9 +262,13 @@ public class MainActivity extends Activity {
     private void showDetail(JSONObject app) {
         shell(app.optString("name","جزئیات برنامه"),false);
         LinearLayout hero=horizontal(); hero.setPadding(16,4,16,12); page.addView(hero);
-        TextView icon=label(initial(app.optString("name","N")),32,Color.WHITE,true);
-        icon.setGravity(Gravity.CENTER); icon.setBackgroundDrawable(shape(GREEN,14));
-        hero.addView(icon,new LinearLayout.LayoutParams(82,82));
+        FrameLayout detailIcon=new FrameLayout(this); detailIcon.setBackgroundDrawable(shape(GREEN,14));
+        TextView detailFallback=label(initial(app.optString("name","N")),32,Color.WHITE,true); detailFallback.setGravity(Gravity.CENTER);
+        detailIcon.addView(detailFallback,new FrameLayout.LayoutParams(-1,-1));
+        ImageView detailImage=new ImageView(this); detailImage.setScaleType(ImageView.ScaleType.CENTER_CROP); detailImage.setVisibility(View.GONE);
+        detailIcon.addView(detailImage,new FrameLayout.LayoutParams(-1,-1));
+        hero.addView(detailIcon,new LinearLayout.LayoutParams(82,82));
+        String detailLogo=app.optString("logo_path",""); if(detailLogo.length()>0) loadImage(detailLogo,detailImage,detailFallback);
         LinearLayout meta=vertical(); meta.setPadding(12,0,0,0); hero.addView(meta);
         meta.addView(label(app.optString("name",""),19,INK,true));
         meta.addView(label(app.optString("category_name",""),13,0xff777777,false));
@@ -277,6 +281,7 @@ public class MainActivity extends Activity {
         TextView desc=label(app.optString("description","توضیحی ثبت نشده است."),14,0xff555555,false);
         desc.setPadding(16,6,16,18); page.addView(desc);
         page.addView(label("حداقل نسخه اندروید: "+app.optString("min_android","نامشخص"),13,0xff777777,false));
+        String changelog=app.optString("changelog",""); if(changelog.length()>0) { page.addView(label("تغییرات نسخه",16,INK,true)); page.addView(label(changelog,13,0xff666666,false)); }
         JSONArray shots=app.optJSONArray("screenshots");
         if(shots!=null && shots.length()>0) {
             page.addView(label("تصاویر برنامه",16,INK,true));
@@ -286,7 +291,7 @@ public class MainActivity extends Activity {
                     JSONObject so=(JSONObject)shot;
                     String path=so.optString("path",so.optString("url",so.optString("file","")));
                     if(path.length()>0) { ImageView shot=new ImageView(this); shot.setScaleType(ImageView.ScaleType.CENTER_CROP); shot.setBackgroundDrawable(shape(0xffe0e0e0,8)); LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(250,150); sp.setMargins(10,6,10,12); page.addView(shot,sp); loadImage(path,shot,null); }
-                } else page.addView(label("تصویر "+(i+1),12,0xff777777,false));
+                } else if(shot instanceof String) { String path=(String)shot; if(path.length()>0) { ImageView shotView=new ImageView(this); shotView.setScaleType(ImageView.ScaleType.CENTER_CROP); shotView.setBackgroundDrawable(shape(0xffe0e0e0,8)); LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(250,150); sp.setMargins(10,6,10,12); page.addView(shotView,sp); loadImage(path,shotView,null); } }
             }
         }
     }
