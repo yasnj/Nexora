@@ -212,6 +212,7 @@ public class MainActivity extends Activity {
         TextView intro=text("برنامه‌هایی که با Nexora Store دانلود کرده‌ای و نسخه‌های جدیدشان در اینجا نمایش داده می‌شوند.",12,MUTED,false);
         intro.setPadding(14,0,14,12);content.addView(intro);
         LinearLayout list=vertical();content.addView(list);
+        if(!downloadCatalogLoaded){downloadCatalogLoaded=true;new ApiTask("list","").execute();}
         ArrayList<JSONObject> saved=readDownloads();
         if(saved.isEmpty()) {
             TextView empty=text("هنوز برنامه‌ای با این فروشگاه دانلود نکرده‌ای.",14,MUTED,false);empty.setGravity(Gravity.CENTER);empty.setPadding(12,35,12,35);list.addView(empty);
