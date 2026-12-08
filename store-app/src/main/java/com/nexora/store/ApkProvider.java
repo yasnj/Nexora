@@ -7,7 +7,6 @@ import android.database.MatrixCursor;
 import android.net.Uri;
 import android.os.Environment;
 import android.os.ParcelFileDescriptor;
-import android.provider.OpenableColumns;
 import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.IOException;
@@ -36,7 +35,7 @@ public class ApkProvider extends ContentProvider {
     @Override public Cursor query(Uri uri,String[] projection,String selection,String[] args,String sort) {
         try {
             File f=resolve(uri);
-            MatrixCursor c=new MatrixCursor(new String[]{OpenableColumns.DISPLAY_NAME,OpenableColumns.SIZE});
+            MatrixCursor c=new MatrixCursor(new String[]{"_display_name","_size"});
             c.addRow(new Object[]{f.getName(),Long.valueOf(f.length())});
             return c;
         } catch(Exception e) { return null; }
