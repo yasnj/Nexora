@@ -1,4 +1,8 @@
-name: Build Nexora Android APKs
+name: Build Nexora Store APK
+
+concurrency:
+  group: nexora-store-android-build
+  cancel-in-progress: true
 
 on:
   push:
@@ -7,7 +11,7 @@ on:
 
 jobs:
   build-android:
-    name: Build Nexora ID and Nexora Store
+    name: Build Nexora Store
     runs-on: ubuntu-latest
     steps:
       - name: Checkout source
@@ -28,13 +32,7 @@ jobs:
         with:
           gradle-version: '7.5'
       - name: Build both apps
-        run: gradle assembleDebug
-      - name: Upload Nexora ID APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: Nexora-ID-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
+        run: gradle :store-app:assembleDebug
       - name: Upload Nexora Store APK
         uses: actions/upload-artifact@v4
         with:
