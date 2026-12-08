@@ -284,9 +284,9 @@ public class MainActivity extends Activity {
             HttpURLConnection c=null; InputStream in=null; FileOutputStream out=null;
             try {
                 String id=app.optString("id","");
-                String url=API+"store-download.php?id="+encode(id);
+                String url=API+"download.php?id="+encode(id);
                 c=(HttpURLConnection)new URL(url).openConnection(); c.setConnectTimeout(25000); c.setReadTimeout(60000);
-                c.setRequestProperty("Accept","application/vnd.android.package-archive, application/octet-stream");
+                c.setRequestProperty("Accept","application/vnd.android.package-archive, application/octet-stream"); c.setRequestProperty("X-Nexora-Client","android-store");
                 int code=c.getResponseCode();
                 if(code<200||code>=300) { error="سرور فایل نصب را ارائه نکرد (HTTP "+code+"). مسیر دانلود API باید روی سایت فعال شود."; return null; }
                 long total=c.getContentLength(); in=new BufferedInputStream(c.getInputStream());
