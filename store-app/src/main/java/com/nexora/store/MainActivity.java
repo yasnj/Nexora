@@ -59,7 +59,7 @@ public class MainActivity extends Activity {
 
     private Button makeButton(String value, View.OnClickListener click) {
         Button b = new Button(this); b.setText(value); b.setTextColor(Color.WHITE);
-        b.setTextSize(14); b.setAllCaps(false); b.setBackgroundDrawable(shape(GREEN, 8));
+        b.setTextSize(14); b.setBackgroundDrawable(shape(GREEN, 8));
         b.setPadding(14, 5, 14, 5); b.setOnClickListener(click);
         return b;
     }
@@ -249,11 +249,20 @@ public class MainActivity extends Activity {
     private void beginDownload(JSONObject app) {
         if(app==null) return;
         if(!Environment.MEDIA_MOUNTED.equals(Environment.getExternalStorageState())) { alert("حافظه ذخیره‌سازی در دسترس نیست."); return; }
-        if(Build.VERSION.SDK_INT>=23 && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE)!=PackageManager.PERMISSION_GRANTED) {
+        if(Build.VERSION.SDK_INT>=23 && !hasStoragePermission()) {
             pendingDownloadId=app.optString("id","");
-            requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE},77); return;
+            askStoragePermission(); return;
         }
         new DownloadTask(app).execute();
+    }
+
+    private boolean hasStoragePermission() {
+        try { Object result=Activity.class.getMethod("checkSelfPermission",String.class).invoke(this,Manifest.permission.WRITE_EXTERNAL_STORAGE); return ((Integer)result).intValue()==PackageManager.PERMISSION_GRANTED; }
+        catch(Exception e) { return true; }
+    }
+    private void askStoragePermission() {
+        try { Activity.class.getMethod("requestPermissions",String[].class,int.class).invoke(this,new Object[]{new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE},Integer.valueOf(77)}); }
+        catch(Exception e) { alert("اجازه دسترسی به حافظه را از تنظیمات برنامه فعال کن."); }
     }
 
     @Override public void onRequestPermissionsResult(int requestCode,String[] permissions,int[] results) {
@@ -309,8 +318,9 @@ public class MainActivity extends Activity {
     private void install(File file) {
         try {
             Intent i=new Intent(Intent.ACTION_VIEW);
-            i.setDataAndType(Uri.fromFile(file),"application/vnd.android.package-archive");
-            i.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            Uri apkUri=Uri.parse("content://com.nexora.store.apkprovider/"+Uri.encode(file.getName()));
+            i.setDataAndType(apkUri,"application/vnd.android.package-archive");
+            i.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
             startActivity(i);
         } catch(Exception e) { alert("باز کردن نصب‌کننده اندروید ممکن نشد: "+e.getMessage()); }
     }
