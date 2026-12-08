@@ -7,6 +7,8 @@ import android.app.ProgressDialog;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
@@ -108,7 +110,7 @@ public class MainActivity extends Activity {
         searchBox.setPadding(12, 8, 12, 8);
         searchRow.addView(searchBox, new LinearLayout.LayoutParams(0, 48, 1));
         Button go = makeButton("جست‌وجو", new View.OnClickListener(){ public void onClick(View v){
-            currentCategory = ""; hideKeyboard(); loadApps(searchBox.getText().toString().trim());
+            String q=searchBox.getText().toString().trim(); currentCategory = ""; hideKeyboard(); loadApps(q);
         }});
         LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(-2, 48); gp.leftMargin = 8; searchRow.addView(go, gp);
         page.addView(searchRow);
@@ -137,7 +139,7 @@ public class MainActivity extends Activity {
         t.setBackgroundDrawable(shape(id.equals(currentCategory)?GREEN:Color.WHITE, 22));
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2); p.setMargins(4,4,4,4); t.setLayoutParams(p);
         t.setOnClickListener(new View.OnClickListener(){ public void onClick(View v){
-            currentCategory=id; loadApps("");
+            currentCategory=id; showHome(); loadApps("");
         }});
         return t;
     }
@@ -184,9 +186,13 @@ public class MainActivity extends Activity {
             card.setPadding(8,8,8,8);
             LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,-2); cp.setMargins(0,5,0,5);
             list.addView(card,cp);
-            TextView icon=label(initial(app.optString("name","N")),24,Color.WHITE,true);
-            icon.setGravity(Gravity.CENTER); icon.setBackgroundDrawable(shape(GREEN,12));
-            card.addView(icon,new LinearLayout.LayoutParams(58,58));
+            FrameLayout iconFrame=new FrameLayout(this); iconFrame.setBackgroundDrawable(shape(GREEN,12));
+            TextView iconFallback=label(initial(app.optString("name","N")),24,Color.WHITE,true); iconFallback.setGravity(Gravity.CENTER);
+            iconFrame.addView(iconFallback,new FrameLayout.LayoutParams(-1,-1));
+            ImageView iconImage=new ImageView(this); iconImage.setScaleType(ImageView.ScaleType.CENTER_CROP); iconImage.setVisibility(View.GONE);
+            iconFrame.addView(iconImage,new FrameLayout.LayoutParams(-1,-1));
+            card.addView(iconFrame,new LinearLayout.LayoutParams(58,58));
+            String logo=app.optString("logo_path",""); if(logo.length()>0) loadImage(logo,iconImage,iconFallback);
             LinearLayout info=vertical(); info.setPadding(10,0,5,0);
             card.addView(info,new LinearLayout.LayoutParams(0,-2,1));
             TextView name=label(app.optString("name","برنامه"),16,INK,true); info.addView(name);
@@ -196,8 +202,31 @@ public class MainActivity extends Activity {
             TextView open=label("مشاهده  ›",13,GREEN,true); open.setGravity(Gravity.CENTER);
             card.addView(open,new LinearLayout.LayoutParams(-2,-1));
             View.OnClickListener click=new View.OnClickListener(){public void onClick(View v){openDetail(app);}};
-            card.setOnClickListener(click); name.setOnClickListener(click); open.setOnClickListener(click); icon.setOnClickListener(click);
+            card.setOnClickListener(click); name.setOnClickListener(click); open.setOnClickListener(click); iconFrame.setOnClickListener(click);
         }
+    }
+
+
+    private String mediaUrl(String path) {
+        if(path.startsWith("http://") || path.startsWith("https://")) return path;
+        if(path.startsWith("/")) return "https://nexorano.xo.je"+path;
+        if(path.startsWith("api/")) return "https://nexorano.xo.je/"+path;
+        if(path.contains("media.php?")) return "https://nexorano.xo.je/"+path;
+        return API+"media.php?file="+encode(path);
+    }
+
+    private void loadImage(String path, final ImageView target, final TextView fallback) {
+        new AsyncTask<String,Void,Bitmap>() {
+            @Override protected Bitmap doInBackground(String... values) {
+                InputStream in=null; HttpURLConnection c=null;
+                try { c=(HttpURLConnection)new URL(mediaUrl(values[0])).openConnection(); c.setConnectTimeout(12000); c.setReadTimeout(15000); c.setRequestProperty("Accept","image/*"); if(c.getResponseCode()!=200)return null; in=c.getInputStream(); return BitmapFactory.decodeStream(in); }
+                catch(Exception e){return null;}
+                finally {try{if(in!=null)in.close();}catch(Exception e){} if(c!=null)c.disconnect();}
+            }
+            @Override protected void onPostExecute(Bitmap bitmap) {
+                if(bitmap!=null){target.setImageBitmap(bitmap);target.setVisibility(View.VISIBLE);if(fallback!=null)fallback.setVisibility(View.GONE);}
+            }
+        }.execute(path);
     }
 
     private String initial(String s) { return s==null||s.length()==0?"N":s.substring(0,1).toUpperCase(); }
@@ -237,8 +266,8 @@ public class MainActivity extends Activity {
                 Object shot=shots.opt(i);
                 if(shot instanceof JSONObject) {
                     JSONObject so=(JSONObject)shot;
-                    String path=so.optString("path",so.optString("url",""));
-                    if(path.length()>0) page.addView(label("تصویر "+(i+1)+": "+path,12,0xff777777,false));
+                    String path=so.optString("path",so.optString("url",so.optString("file","")));
+                    if(path.length()>0) { ImageView shot=new ImageView(this); shot.setScaleType(ImageView.ScaleType.CENTER_CROP); shot.setBackgroundDrawable(shape(0xffe0e0e0,8)); LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(250,150); sp.setMargins(10,6,10,12); page.addView(shot,sp); loadImage(path,shot,null); }
                 } else page.addView(label("تصویر "+(i+1),12,0xff777777,false));
             }
         }
