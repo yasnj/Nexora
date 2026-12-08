@@ -8,18 +8,15 @@
         android:allowBackup="false"
         android:icon="@drawable/app_icon"
         android:label="Nexora Store"
-        android:theme="@android:style/Theme.Light"
-        android:usesCleartextTraffic="true">
+        android:theme="@android:style/Theme.Light">
         <provider
             android:name=".ApkProvider"
             android:authorities="com.nexora.store.apkprovider"
-            android:exported="false"
             android:grantUriPermissions="true" />
         <activity
             android:name=".MainActivity"
             android:label="Nexora Store"
-            android:screenOrientation="portrait"
-            android:exported="true">
+            android:screenOrientation="portrait">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
